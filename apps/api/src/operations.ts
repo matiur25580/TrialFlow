@@ -1,0 +1,148 @@
+import { Router, type Request, type Response, type NextFunction } from "express";
+import mongoose, { Schema } from "mongoose";
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import { env } from "./config.js";
+
+const roles = ["owner", "study_manager", "site_coordinator", "read_only"] as const;
+type Role = typeof roles[number];
+const Account = mongoose.models.Account ?? mongoose.model("Account", new Schema({
+  email: { type: String, required: true, lowercase: true, unique: true, trim: true },
+  passwordHash: { type: String, required: true },
+  organizationId: { type: Schema.Types.ObjectId, required: true, index: true },
+  organizationName: { type: String, required: true },
+  role: { type: String, enum: roles, default: "owner" },
+}, { timestamps: true }));
+const Study = mongoose.models.Study ?? mongoose.model("Study", new Schema({
+  organizationId: { type: Schema.Types.ObjectId, required: true, index: true },
+  code: { type: String, required: true, uppercase: true, trim: true },
+  title: { type: String, required: true, trim: true },
+  phase: { type: String, enum: ["early", "I", "II", "III", "IV", "observational"], required: true },
+  status: { type: String, enum: ["planning", "active", "paused", "closed"], default: "planning" },
+  description: { type: String, maxlength: 2000, default: "" },
+}, { timestamps: true }));
+Study.schema.index({ organizationId: 1, code: 1 }, { unique: true });
+const Site = mongoose.models.StudySite ?? mongoose.model("StudySite", new Schema({
+  organizationId: { type: Schema.Types.ObjectId, required: true, index: true },
+  studyId: { type: Schema.Types.ObjectId, required: true, index: true },
+  code: { type: String, required: true, uppercase: true, trim: true },
+  name: { type: String, required: true, trim: true },
+  country: { type: String, required: true },
+  status: { type: String, enum: ["setup", "ready", "active", "suspended", "closed"], default: "setup" },
+}, { timestamps: true }));
+Site.schema.index({ organizationId: 1, studyId: 1, code: 1 }, { unique: true });
+const Protocol = mongoose.models.ProtocolVersion ?? mongoose.model("ProtocolVersion", new Schema({
+  organizationId: { type: Schema.Types.ObjectId, required: true, index: true },
+  studyId: { type: Schema.Types.ObjectId, required: true, index: true },
+  version: { type: String, required: true },
+  effectiveDate: { type: Date, required: true },
+  summary: { type: String, maxlength: 2000, default: "" },
+  status: { type: String, enum: ["draft", "approved", "superseded"], default: "draft" },
+}, { timestamps: true }));
+Protocol.schema.index({ organizationId: 1, studyId: 1, version: 1 }, { unique: true });
+const Visit = mongoose.models.StudyVisit ?? mongoose.model("StudyVisit", new Schema({
+  organizationId: { type: Schema.Types.ObjectId, required: true, index: true },
+  studyId: { type: Schema.Types.ObjectId, required: true, index: true },
+  siteId: { type: Schema.Types.ObjectId, required: true, index: true },
+  pseudonym: { type: String, required: true, trim: true, uppercase: true },
+  visitLabel: { type: String, required: true, trim: true },
+  scheduledAt: { type: Date, required: true },
+  status: { type: String, enum: ["planned", "confirmed", "completed", "cancelled", "missed"], default: "planned" },
+}, { timestamps: true }));
+Visit.schema.index({ organizationId: 1, studyId: 1, pseudonym: 1, visitLabel: 1 }, { unique: true });
+const Audit = mongoose.models.AuditEvent ?? mongoose.model("AuditEvent", new Schema({
+  organizationId: { type: Schema.Types.ObjectId, required: true, index: true },
+  actorId: { type: Schema.Types.ObjectId, required: true },
+  action: { type: String, required: true },
+  resourceType: { type: String, required: true },
+  resourceId: { type: String, required: true },
+  occurredAt: { type: Date, default: Date.now },
+}, { timestamps: false, versionKey: false }));
+
+const tokenSecret = process.env.AUTH_TOKEN_SECRET ?? (env.NODE_ENV === "production" ? "" : "local-development-secret-change-before-deploy");
+function tokenFor(account: { _id: unknown; organizationId: unknown; role: Role; email: string }) {
+  if (tokenSecret.length < 32) throw new Error("AUTH_TOKEN_SECRET must contain at least 32 characters");
+  const payload = Buffer.from(JSON.stringify({ sub: String(account._id), org: String(account.organizationId), role: account.role, email: account.email, exp: Date.now() + 30 * 60_000 })).toString("base64url");
+  return payload + "." + createHmac("sha256", tokenSecret).update(payload).digest("base64url");
+}
+type Principal = { sub: string; org: string; role: Role; email: string; exp: number };
+declare global { namespace Express { interface Request { principal?: Principal } } }
+function authenticate(req: Request, res: Response, next: NextFunction) {
+  const token = req.header("authorization")?.replace(/^Bearer\s+/i, "");
+  if (!token || !tokenSecret) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "A valid access token is required" } });
+  const [payload, signature] = token.split(".");
+  if (!payload || !signature) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Invalid access token" } });
+  const expected = createHmac("sha256", tokenSecret).update(payload).digest();
+  let actual: Buffer;
+  try { actual = Buffer.from(signature, "base64url"); } catch { return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Invalid access token" } }); }
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Invalid access token" } });
+  try {
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Principal;
+    if (!claims.sub || !claims.org || !roles.includes(claims.role) || claims.exp < Date.now()) throw new Error("expired");
+    req.principal = claims;
+    next();
+  } catch { return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Expired or invalid access token" } }); }
+}
+function allow(...permitted: Role[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!req.principal || !permitted.includes(req.principal.role)) return res.status(403).json({ error: { code: "FORBIDDEN", message: "Your role cannot perform this action" } });
+    next();
+  };
+}
+const router = Router();
+const registerSchema = z.object({ email: z.string().email().max(254), password: z.string().min(12).max(128), organizationName: z.string().trim().min(2).max(120) });
+const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1).max(128) });
+const studySchema = z.object({ code: z.string().trim().min(2).max(24).regex(/^[a-zA-Z0-9-]+$/), title: z.string().trim().min(3).max(180), phase: z.enum(["early", "I", "II", "III", "IV", "observational"]), description: z.string().max(2000).optional() });
+const siteSchema = z.object({ studyId: z.string().min(1), code: z.string().trim().min(2).max(24), name: z.string().trim().min(2).max(160), country: z.string().trim().min(2).max(80) });
+const protocolSchema = z.object({ studyId: z.string().min(1), version: z.string().trim().min(1).max(32), effectiveDate: z.coerce.date(), summary: z.string().max(2000).optional() });
+const visitSchema = z.object({ studyId: z.string().min(1), siteId: z.string().min(1), pseudonym: z.string().trim().min(3).max(40).regex(/^[A-Za-z0-9_-]+$/), visitLabel: z.string().trim().min(2).max(80), scheduledAt: z.coerce.date() });
+function parse<T>(schema: z.ZodType<T>, body: unknown, res: Response): T | undefined {
+  const result = schema.safeParse(body);
+  if (!result.success) { res.status(400).json({ error: { code: "VALIDATION_ERROR", message: "Request validation failed", details: result.error.issues.map(i => ({ path: i.path.join("."), message: i.message })) } }); return undefined; }
+  return result.data;
+}
+async function audit(req: Request, action: string, resourceType: string, resourceId: string) {
+  const p = req.principal!;
+  await Audit.create({ organizationId: p.org, actorId: p.sub, action, resourceType, resourceId });
+}
+router.post("/auth/register", async (req, res, next) => {
+  try {
+    const data = parse(registerSchema, req.body, res); if (!data) return;
+    if (await Account.exists({ email: data.email.toLowerCase() })) return res.status(409).json({ error: { code: "EMAIL_EXISTS", message: "An account already exists for this email" } });
+    const organizationId = new mongoose.Types.ObjectId();
+    const salt = randomBytes(16).toString("hex");
+    const passwordHash = salt + ":" + scryptSync(data.password, salt, 64).toString("hex");
+    const account = await Account.create({ email: data.email, passwordHash, organizationId, organizationName: data.organizationName, role: "owner" });
+    return res.status(201).json({ accessToken: tokenFor(account), user: { id: String(account._id), email: account.email, organizationName: account.organizationName, role: account.role } });
+  } catch (e) { next(e); }
+});
+router.post("/auth/login", async (req, res, next) => {
+  try {
+    const data = parse(loginSchema, req.body, res); if (!data) return;
+    const account = await Account.findOne({ email: data.email.toLowerCase() });
+    if (!account) return res.status(401).json({ error: { code: "INVALID_CREDENTIALS", message: "Email or password is incorrect" } });
+    const [salt, stored] = account.passwordHash.split(":");
+    const actual = scryptSync(data.password, salt, 64);
+    const expected = Buffer.from(stored, "hex");
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return res.status(401).json({ error: { code: "INVALID_CREDENTIALS", message: "Email or password is incorrect" } });
+    return res.json({ accessToken: tokenFor(account), user: { id: String(account._id), email: account.email, organizationName: account.organizationName, role: account.role } });
+  } catch (e) { next(e); }
+});
+router.use(authenticate);
+router.get("/auth/me", async (req, res, next) => {
+  try { const account = await Account.findOne({ _id: req.principal!.sub, organizationId: req.principal!.org }).select("email organizationName role"); if (!account) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Account no longer exists" } }); return res.json({ user: account }); } catch (e) { next(e); }
+});
+router.get("/studies", async (req, res, next) => {
+  try { const page = Math.max(1, Number(req.query.page) || 1); const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20)); const filter: Record<string, unknown> = { organizationId: req.principal!.org }; if (req.query.status) filter.status = req.query.status; const [items,total] = await Promise.all([Study.find(filter).sort({ updatedAt: -1 }).skip((page-1)*limit).limit(limit).lean(),Study.countDocuments(filter)]); return res.json({ items, page, limit, total, pages: Math.ceil(total/limit) }); } catch (e) { next(e); }
+});
+router.post("/studies", allow("owner","study_manager"), async (req,res,next) => {
+  try { const data=parse(studySchema,req.body,res); if(!data)return; const item=await Study.create({ ...data, organizationId:req.principal!.org }); await audit(req,"study.created","study",String(item._id)); return res.status(201).json({item}); } catch(e){next(e);}
+});
+router.get("/sites", async(req,res,next)=>{try{const filter:Record<string,unknown>={organizationId:req.principal!.org};if(req.query.studyId)filter.studyId=req.query.studyId;const items=await Site.find(filter).sort({name:1}).limit(200).lean();return res.json({items});}catch(e){next(e);}});
+router.post("/sites",allow("owner","study_manager","site_coordinator"),async(req,res,next)=>{try{const data=parse(siteSchema,req.body,res);if(!data)return;if(!mongoose.isValidObjectId(data.studyId)||!await Study.exists({_id:data.studyId,organizationId:req.principal!.org}))return res.status(404).json({error:{code:"STUDY_NOT_FOUND",message:"Study not found in this organization"}});const item=await Site.create({...data,organizationId:req.principal!.org});await audit(req,"site.created","site",String(item._id));return res.status(201).json({item});}catch(e){next(e);}});
+router.get("/protocols",async(req,res,next)=>{try{const filter:Record<string,unknown>={organizationId:req.principal!.org};if(req.query.studyId)filter.studyId=req.query.studyId;const items=await Protocol.find(filter).sort({effectiveDate:-1}).limit(200).lean();return res.json({items});}catch(e){next(e);}});
+router.post("/protocols",allow("owner","study_manager"),async(req,res,next)=>{try{const data=parse(protocolSchema,req.body,res);if(!data)return;if(!mongoose.isValidObjectId(data.studyId)||!await Study.exists({_id:data.studyId,organizationId:req.principal!.org}))return res.status(404).json({error:{code:"STUDY_NOT_FOUND",message:"Study not found in this organization"}});const item=await Protocol.create({...data,organizationId:req.principal!.org});await audit(req,"protocol.version.created","protocol",String(item._id));return res.status(201).json({item});}catch(e){next(e);}});
+router.get("/visits",async(req,res,next)=>{try{const filter:Record<string,unknown>={organizationId:req.principal!.org};if(req.query.studyId)filter.studyId=req.query.studyId;if(req.query.status)filter.status=req.query.status;const items=await Visit.find(filter).sort({scheduledAt:1}).limit(200).lean();return res.json({items});}catch(e){next(e);}});
+router.post("/visits",allow("owner","study_manager","site_coordinator"),async(req,res,next)=>{try{const data=parse(visitSchema,req.body,res);if(!data)return;if(!mongoose.isValidObjectId(data.studyId)||!mongoose.isValidObjectId(data.siteId))return res.status(400).json({error:{code:"INVALID_REFERENCE",message:"Study and site identifiers must be valid"}});const [study,site]=await Promise.all([Study.exists({_id:data.studyId,organizationId:req.principal!.org}),Site.exists({_id:data.siteId,studyId:data.studyId,organizationId:req.principal!.org})]);if(!study||!site)return res.status(404).json({error:{code:"REFERENCE_NOT_FOUND",message:"Study or site not found in this organization"}});const item=await Visit.create({...data,organizationId:req.principal!.org});await audit(req,"visit.scheduled","visit",String(item._id));return res.status(201).json({item});}catch(e){next(e);}});
+router.get("/audit",allow("owner","study_manager","read_only","site_coordinator"),async(req,res,next)=>{try{const items=await Audit.find({organizationId:req.principal!.org}).sort({occurredAt:-1}).limit(100).lean();return res.json({items});}catch(e){next(e);}});
+export const operationsRouter = router;

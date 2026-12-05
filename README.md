@@ -1,23 +1,23 @@
 # TrialFlow
 
-**Clinical research operations coordination platform.**
+Clinical research operations workspace for study administration, site coordination, protocol version tracking and pseudonymous visit planning.
 
-TrialFlow is designed for sponsors and research sites to coordinate study activities, site records, participant visit scheduling, protocol versions, task ownership and auditable administration.
-
-## Current milestone
-Milestone 1 establishes the TypeScript MERN foundation, API safety baseline, CI, container development setup and responsive research-operations shell. No real participant or patient records, clinical outcomes, EDC/CTMS integrations, ethics approvals or validated-regulated claims are represented.
-
-## Stack
-- React 19, TypeScript, Vite
-- Node.js 22, Express 5, MongoDB/Mongoose
-- Zod, Pino, Helmet, CORS, Vitest, Supertest
-- Docker, Docker Compose, GitHub Actions
+## Milestone 2 — study and site operations
+- Organization registration/login with scrypt password hashing and short-lived HMAC-signed access tokens.
+- Organization-scoped study and site registry, protocol version records, pseudonymous visit scheduling and audit events.
+- Role gates: owner, study manager, site coordinator and read-only.
+- Every domain query is scoped by the authenticated organization claim; clients cannot select a tenant by submitting an organization ID.
+- List endpoints provide bounded result sizes and study pagination.
 
 ## Local development
-1. Copy .env.example to .env.
-2. Run npm install.
-3. Start MongoDB (or docker compose up mongo -d).
-4. Run npm run dev in apps/api and apps/web separately.
-5. Run npm run typecheck, npm test, npm run build.
+1. Copy `.env.example` to `.env` and set `AUTH_TOKEN_SECRET` to a random value of at least 32 characters.
+2. Start MongoDB (for example with `docker compose up -d mongodb` if a database service is configured locally).
+3. Run `npm install`, then `npm run dev -w @trialflow/api` and `npm run dev -w @trialflow/web`.
 
-API defaults to http://localhost:4000; web defaults to http://localhost:5173.
+## API
+- `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`
+- `/api/v1/studies`, `/api/v1/sites`, `/api/v1/protocols`, `/api/v1/visits`, `GET /api/v1/audit`
+- Protected endpoints require `Authorization: Bearer <access-token>`.
+
+## Safety and scope
+Participant references are pseudonyms only. Do not enter names, contact details, dates of birth, medical history, clinical outcomes, source documents or other direct/indirect identifiers. This is not an EDC/CTMS integration, clinical decision-support system, ethics approval workflow, validated software, or regulatory certification. Audit events are application-level records and are not tamper-proof. Access tokens are stateless and short-lived; production deployments should add revocation/refresh-session controls, secure cookie strategy, stronger key management, rate limiting and operational monitoring before handling sensitive data.
