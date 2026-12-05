@@ -1,0 +1,1 @@
+{"name":"trialflow","version":"1.0.0","private":true,"workspaces":["apps/api","apps/web"],"scripts":{"build":"npm run build -w @trialflow/api && npm run build -w @trialflow/web","typecheck":"npm run typecheck -w @trialflow/api && npm run typecheck -w @trialflow/web","test":"npm run test -w @trialflow/api","audit":"npm audit --omit=dev"}}
