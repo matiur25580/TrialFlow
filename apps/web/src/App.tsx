@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ClipboardList, FlaskConical, CalendarDays, ShieldCheck, Users, FileCheck2, LogOut, Plus, RefreshCw } from "lucide-react";
 const API = import.meta.env.VITE_API_URL ?? "http://localhost:4000/api/v1";
 type User = { email:string; organizationName:string; role:string };
-type Item = { _id:string; code?:string; title?:string; name?:string; status?:string; phase?:string; country?:string; version?:string; pseudonym?:string; visitLabel?:string; scheduledAt?:string; action?:string };
+type Item = { _id:string; code?:string; title?:string; name?:string; status?:string; phase?:string; country?:string; version?:string; pseudonym?:string; visitLabel?:string; scheduledAt?:string; action?:string; resourceType?:string };
 export default function App(){
  const [token,setToken]=useState(localStorage.getItem("trialflow-token")??"");
  const [user,setUser]=useState<User|null>(null);
