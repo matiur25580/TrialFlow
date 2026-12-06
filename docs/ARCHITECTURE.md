@@ -1,13 +1,16 @@
 # TrialFlow architecture
 
-## Milestone 1 — enterprise foundation
-TrialFlow is an npm-workspaces monorepo with a React 19 + TypeScript + Vite web shell and Express 5 + TypeScript API. MongoDB/Mongoose is provisioned for future study-operations models; no domain data is connected or persisted in this milestone.
+## Milestone 1
+React 19 + TypeScript + Vite frontend and Express 5 + TypeScript + Mongoose API in npm workspaces. Environment validation, Helmet, explicit CORS, bounded JSON parsing, Pino redaction, stable errors, health endpoints, Docker and CI.
 
-## Safety boundaries
-- Zod validates runtime environment configuration.
-- Helmet, explicit CORS, bounded JSON parsing and Pino redaction are enabled. Participant-like and credential fields are included in redaction paths.
-- Health and platform metadata endpoints are public; study operations are not yet implemented.
-- API errors use stable envelopes without stack traces.
+## Milestone 2 — study/site operations
+- Mongoose collections: Account, Study, StudySite, ProtocolVersion, StudyVisit and AuditEvent.
+- Authentication uses scrypt password hashes with per-account random salts and 30-minute HMAC-SHA256 bearer tokens. The token secret must be at least 32 characters in production.
+- Organization ID is derived only from the signed token. Study/site/protocol/visit queries and reference checks include that organization ID.
+- Role permissions are enforced server-side. Unique compound indexes scope study codes, site codes and pseudonymous visit labels to the organization/study.
+- Protocol versions are stored as separate records; existing versions are not overwritten.
+- Visit scheduling stores pseudonymous participant codes only, never participant identity or clinical information.
+- Audit records are append-oriented application records, not cryptographically immutable evidence.
 
-## Clinical data boundary
-The foundation is not an electronic data capture system, validated CTMS, medical device, clinical decision support tool, ethics approval workflow or regulatory compliance certification. Do not store real participant or patient information until privacy, access, retention, validation and regulatory requirements are designed and reviewed.
+## Production hardening still required
+Refresh-token rotation/revocation, rate limiting, stronger key management, secure browser session storage, audit tamper-evidence, DB transaction strategy, concurrency tests, retention controls, independent security review and operational observability. No EDC/CTMS, ethics, regulatory or clinical validation claims are made.
