@@ -14,3 +14,19 @@ React 19 + TypeScript + Vite frontend and Express 5 + TypeScript + Mongoose API 
 
 ## Production hardening still required
 Refresh-token rotation/revocation, rate limiting, stronger key management, secure browser session storage, audit tamper-evidence, DB transaction strategy, concurrency tests, retention controls, independent security review and operational observability. No EDC/CTMS, ethics, regulatory or clinical validation claims are made.
+
+
+## Milestone 3 — study milestone tracking & oversight analytics
+- Organization-scoped study milestones, optionally linked to a site, with unique study/site codes, category, planned date, accountable role and notes.
+- Milestone lifecycle: planned → in progress → completed; blocked and cancelled states are supported with guarded transitions and required notes.
+- Study oversight endpoint summarizes study/site/protocol counts, pseudonymous visit schedule counts, milestone statuses and overdue milestones.
+- The React workspace includes a milestone register with status updates and an oversight dashboard.
+
+### API
+- `GET /api/v1/milestones?studyId=&siteId=&status=&page=&limit=`
+- `POST /api/v1/milestones`
+- `PATCH /api/v1/milestones/:id/status`
+- `GET /api/v1/analytics/overview?studyId=`
+
+### Interpretation boundary
+Overdue status is based on planned dates for non-terminal milestones. Visit counts describe pseudonymous visit schedule records only, not enrollment, attendance, clinical outcomes, ethics approval or regulatory readiness. No EDC/CTMS or clinical-data integrations are connected.
