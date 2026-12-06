@@ -1,4 +1,7 @@
 import {describe,it,expect} from "vitest";
 import request from "supertest";
 import {app} from "./app.js";
+import {canTransitionMilestone} from "./operations.js";
 describe("TrialFlow API foundation",()=>{it("exposes liveness",async()=>{const r=await request(app).get("/health/live");expect(r.status).toBe(200);expect(r.body).toEqual({status:"ok"});});it("returns stable not found",async()=>{const r=await request(app).get("/missing");expect(r.status).toBe(404);expect(r.body.error.code).toBe("NOT_FOUND");});it("lists only implemented capabilities",async()=>{const r=await request(app).get("/api/v1/platform");expect(r.body.integrations).toEqual([]);});});
+
+describe("TrialFlow milestone oversight",()=>{it("allows only valid milestone state transitions",()=>{expect(canTransitionMilestone("planned","in_progress")).toBe(true);expect(canTransitionMilestone("planned","blocked")).toBe(true);expect(canTransitionMilestone("in_progress","completed")).toBe(true);expect(canTransitionMilestone("blocked","in_progress")).toBe(true);expect(canTransitionMilestone("completed","planned")).toBe(false);expect(canTransitionMilestone("cancelled","in_progress")).toBe(false);});it("rejects unauthenticated milestone and analytics access",async()=>{const milestones=await request(app).get("/api/v1/milestones");expect(milestones.status).toBe(401);const analytics=await request(app).get("/api/v1/analytics/overview");expect(analytics.status).toBe(401);});});
