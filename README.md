@@ -21,3 +21,5 @@ Clinical research operations workspace for study administration, site coordinati
 
 ## Safety and scope
 Participant references are pseudonyms only. Do not enter names, contact details, dates of birth, medical history, clinical outcomes, source documents or other direct/indirect identifiers. This is not an EDC/CTMS integration, clinical decision-support system, ethics approval workflow, validated software, or regulatory certification. Audit events are application-level records and are not tamper-proof. Access tokens are stateless and short-lived; production deployments should add revocation/refresh-session controls, secure cookie strategy, stronger key management, rate limiting and operational monitoring before handling sensitive data.
+
+- **M3 — Study milestone & oversight management:** site-linked operational milestones, guarded status transitions, overdue tracking and organization-scoped study oversight analytics.
