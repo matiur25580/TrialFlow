@@ -18,7 +18,7 @@ Base path: `/api/v1`. Routes and behavior below reflect the current Express rout
 | POST | `/api/v1/auth/login` | Public | Verifies email/password and issues an access token |
 | GET | `/api/v1/auth/me` | Bearer | Returns current account identity and organization |
 
-Passwords use scrypt with a per-account random salt. Access tokens are HMAC-SHA256 signed and expire after 30 minutes. Configure `AUTH_TOKEN_SECRET` to a random value of at least 32 characters in production. There is no refresh-token rotation or token revocation mechanism currently implemented.
+Passwords use scrypt with a per-account random salt. Access tokens are HMAC-SHA256 signed and expire after 30 minutes. Configure `AUTH_TOKEN_SECRET` to a random value of at least 32 characters in production. There is no refresh-token rotation or token revocation mechanism currently implemented. Registration and login are each limited to five attempts per source IP in a 15-minute fixed window; excess requests receive HTTP 429 with `Retry-After`. The current limiter is bounded and process-local, so multi-instance deployments must replace/share the limiter store (for example, Redis) before relying on a cluster-wide limit.
 
 ## Study and site operations
 
