@@ -111,16 +111,19 @@ declare global { namespace Express { interface Request { principal?: Principal }
 function authenticate(req: Request, res: Response, next: NextFunction) {
   const token = req.header("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token || !tokenSecret) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "A valid access token is required" } });
-  const [payload, signature] = token.split(".");
-  if (!payload || !signature) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Invalid access token" } });
+  const parts = token.split(".");
+  if (parts.length !== 2) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Invalid access token" } });
+  const [payload, signature] = parts;
+  if (!payload || !signature || !/^[A-Za-z0-9_-]+$/.test(payload) || !/^[A-Za-z0-9_-]+$/.test(signature)) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Invalid access token" } });
+  const payloadBytes = Buffer.from(payload, "base64url");
+  const actual = Buffer.from(signature, "base64url");
+  if (payloadBytes.toString("base64url") !== payload || actual.toString("base64url") !== signature) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Invalid access token" } });
   const expected = createHmac("sha256", tokenSecret).update(payload).digest();
-  let actual: Buffer;
-  try { actual = Buffer.from(signature, "base64url"); } catch { return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Invalid access token" } }); }
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Invalid access token" } });
   try {
-    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Principal;
-    if (!claims.sub || !claims.org || !roles.includes(claims.role) || claims.exp < Date.now()) throw new Error("expired");
-    req.principal = claims;
+    const claims = JSON.parse(payloadBytes.toString("utf8")) as Partial<Principal>;
+    if (typeof claims.sub !== "string" || !claims.sub || typeof claims.org !== "string" || !claims.org || typeof claims.email !== "string" || !claims.email || typeof claims.role !== "string" || !roles.includes(claims.role as Role) || typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || claims.exp <= Date.now()) throw new Error("expired or malformed");
+    req.principal = claims as Principal;
     next();
   } catch { return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Expired or invalid access token" } }); }
 }
