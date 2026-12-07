@@ -7,7 +7,7 @@ Base path: `/api/v1`. Routes and behavior below reflect the current Express rout
 | Method | Path | Auth | Contract |
 |---|---|---|---|
 | GET | `/health/live` | Public | Process liveness |
-| GET | `/health/ready` | Public | Reports MongoDB connection as `ready/connected` or `not-ready/disconnected` |
+| GET | `/health/ready` | Public | Returns HTTP 200 only when MongoDB is connected; returns HTTP 503 with `not-ready` and `disconnected`, `connecting` or `disconnecting` otherwise |
 | GET | `/api/v1/platform` | Public | Product version, implemented capability identifiers and currently empty integrations list |
 
 ## Authentication and identity
