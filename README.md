@@ -25,3 +25,58 @@ Participant references are pseudonyms only. Do not enter names, contact details,
 - **M3 — Study milestone & oversight management:** site-linked operational milestones, guarded status transitions, overdue tracking and organization-scoped study oversight analytics.
 
 - **M4 — Quality deviation & CAPA:** operational quality event reporting, severity triage, corrective/preventive actions and role-verified closure.
+
+
+---
+
+## Enterprise project guide
+
+### Product positioning
+Clinical operations teams coordinate study portfolios, sites, participant workflow references, protocol deviations, safety-event records and monitoring activities.
+
+### Capability map
+- Clinical trial operations overview
+- Study portfolio registry
+- Site activation readiness
+- Investigator and site directory
+- Participant screening tracker
+- Visit and milestone schedule
+- Protocol deviation register
+- Safety event workflow
+- Data query resolution
+- Monitoring visit workspace
+- Study document index
+- Trial oversight and audit reporting
+
+### Architecture and engineering approach
+Build on the repository's existing React, TypeScript, Express and MongoDB/Mongoose foundation. Keep domain rules and authorization in the API, validate untrusted input at boundaries, and preserve tenant scope and auditable workflow decisions where implemented.
+
+### Security and operational guidance
+- Keep production secrets outside source control; use managed secret injection and HTTPS.
+- Apply least privilege, bounded pagination, validated lifecycle transitions and server-side authorization.
+- Treat the frontend as a user-experience layer, not a security boundary.
+- The feature and integration boundaries documented in the milestone notes remain authoritative.
+
+### Quality gates
+Run the repository's documented typecheck, test, lint/format and build commands before release. Verify CI against the exact commit being reviewed.
+
+### Industry-aligned roadmap candidates
+Potential future investments include SSO/MFA, lifecycle-based provisioning, event-driven integrations with retry/idempotency contracts, richer observability and service objectives, accessibility verification, retention controls, recovery exercises and threat-model review. These are candidates, not claims of delivered functionality.
+
+## Illustrative dashboard gallery
+The 12 dashboard concepts below are arranged in a **single vertical column**. All records, counts and chart values are fictional sample data. These are illustrative mockups, not captured product screenshots, live metrics or proof that every pictured workflow is implemented.
+
+![TrialFlow — 12 illustrative dashboard concepts](docs/assets/dashboard-gallery.svg)
+
+1. **Clinical trial operations overview** — A concept view showing the workflow context, operational signals and review priorities for clinical trial operations overview.
+2. **Study portfolio registry** — A concept view showing the workflow context, operational signals and review priorities for study portfolio registry.
+3. **Site activation readiness** — A concept view showing the workflow context, operational signals and review priorities for site activation readiness.
+4. **Investigator and site directory** — A concept view showing the workflow context, operational signals and review priorities for investigator and site directory.
+5. **Participant screening tracker** — A concept view showing the workflow context, operational signals and review priorities for participant screening tracker.
+6. **Visit and milestone schedule** — A concept view showing the workflow context, operational signals and review priorities for visit and milestone schedule.
+7. **Protocol deviation register** — A concept view showing the workflow context, operational signals and review priorities for protocol deviation register.
+8. **Safety event workflow** — A concept view showing the workflow context, operational signals and review priorities for safety event workflow.
+9. **Data query resolution** — A concept view showing the workflow context, operational signals and review priorities for data query resolution.
+10. **Monitoring visit workspace** — A concept view showing the workflow context, operational signals and review priorities for monitoring visit workspace.
+11. **Study document index** — A concept view showing the workflow context, operational signals and review priorities for study document index.
+12. **Trial oversight and audit reporting** — A concept view showing the workflow context, operational signals and review priorities for trial oversight and audit reporting.
