@@ -19,6 +19,11 @@ Clinical research operations workspace for study administration, site coordinati
 - `/api/v1/studies`, `/api/v1/sites`, `/api/v1/protocols`, `/api/v1/visits`, `GET /api/v1/audit`
 - Protected endpoints require `Authorization: Bearer <access-token>`.
 
+## API and security documentation
+
+- [Implemented API reference](docs/API.md)
+- [Security test matrix and prioritized assurance gaps](docs/security-test-matrix.md)
+
 ## Safety and scope
 Participant references are pseudonyms only. Do not enter names, contact details, dates of birth, medical history, clinical outcomes, source documents or other direct/indirect identifiers. This is not an EDC/CTMS integration, clinical decision-support system, ethics approval workflow, validated software, or regulatory certification. Audit events are application-level records and are not tamper-proof. Access tokens are stateless and short-lived; production deployments should add revocation/refresh-session controls, secure cookie strategy, stronger key management, rate limiting and operational monitoring before handling sensitive data.
 
