@@ -2,7 +2,7 @@ import {describe,it,expect} from "vitest";
 import request from "supertest";
 import mongoose from "mongoose";
 import {app,databaseReadiness} from "./app.js";
-import {canTransitionMilestone,canTransitionQualityEvent} from "./operations.js";
+import {canTransitionMilestone,canTransitionQualityEvent,consumeAuthAttempt} from "./operations.js";
 
 describe("TrialFlow API foundation",()=>{
   it("exposes liveness",async()=>{const r=await request(app).get("/health/live");expect(r.status).toBe(200);expect(r.body).toEqual({status:"ok"});});
@@ -61,5 +61,21 @@ describe("TrialFlow protected API access control",()=>{
     const r=await request(app).post("/api/v1/auth/register").send({email:"not-an-email",password:"short",organizationName:"x"});
     expect(r.status).toBe(400);
     expect(r.body.error.code).toBe("VALIDATION_ERROR");
+  });
+});
+
+
+describe("TrialFlow authentication throttling",()=>{
+  it("allows five attempts per endpoint/source in a fixed 15-minute window and rejects the sixth",()=>{
+    const key="auth-rate-limit-regression-case";
+    const attempts=Array.from({length:6},()=>consumeAuthAttempt(key,1_000));
+    expect(attempts.slice(0,5).every(result=>result.allowed)).toBe(true);
+    expect(attempts[5]).toEqual({allowed:false,retryAfterSeconds:900});
+  });
+  it("resets an authentication bucket when its window expires",()=>{
+    const key="auth-rate-limit-window-reset-case";
+    for(let i=0;i<5;i++) expect(consumeAuthAttempt(key,2_000).allowed).toBe(true);
+    expect(consumeAuthAttempt(key,2_000).allowed).toBe(false);
+    expect(consumeAuthAttempt(key,902_000).allowed).toBe(true);
   });
 });
