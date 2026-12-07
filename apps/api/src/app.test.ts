@@ -40,6 +40,11 @@ describe("TrialFlow protected API access control",()=>{
     expect(r.status).toBe(401);
     expect(r.body.error.code).toBe("UNAUTHORIZED");
   });
+  it.each(["a.b.c", "a=.b", "eyJzdWIiOiJ1Iiwib3JnIjoibyIsInJvbGUiOiJvd25lciIsImVtYWlsIjoiYSIsImV4cCI6OTk5OTk5OTk5OTk5OX0=.invalid"])("rejects non-canonical or extra-segment tokens",async(token)=>{
+    const r=await request(app).get("/api/v1/studies").set("Authorization",`Bearer ${token}`);
+    expect(r.status).toBe(401);
+    expect(r.body.error.code).toBe("UNAUTHORIZED");
+  });
   it("validates registration input before attempting database writes",async()=>{
     const r=await request(app).post("/api/v1/auth/register").send({email:"not-an-email",password:"short",organizationName:"x"});
     expect(r.status).toBe(400);
