@@ -134,6 +134,54 @@ function allow(...permitted: Role[]) {
   };
 }
 const router = Router();
+
+type AuthAttemptBucket = { count: number; resetAt: number };
+const authAttemptBuckets = new Map<string, AuthAttemptBucket>();
+const AUTH_ATTEMPT_WINDOW_MS = 15 * 60_000;
+const AUTH_ATTEMPT_LIMIT = 5;
+const AUTH_ATTEMPT_MAX_KEYS = 10_000;
+
+/**
+ * Fixed-window, per-process authentication throttle.
+ * Keys must not contain credentials or other user-submitted secrets.
+ */
+export function consumeAuthAttempt(key: string, now = Date.now()): { allowed: boolean; retryAfterSeconds: number } {
+  const bucket = authAttemptBuckets.get(key);
+  if (bucket && bucket.resetAt > now) {
+    if (bucket.count >= AUTH_ATTEMPT_LIMIT) {
+      return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)) };
+    }
+    bucket.count += 1;
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+
+  if (bucket) authAttemptBuckets.delete(key);
+  if (authAttemptBuckets.size >= AUTH_ATTEMPT_MAX_KEYS) {
+    for (const [candidate, value] of authAttemptBuckets) {
+      if (value.resetAt <= now) authAttemptBuckets.delete(candidate);
+    }
+    // Fail closed rather than allowing unbounded memory growth from spoofed source addresses.
+    if (authAttemptBuckets.size >= AUTH_ATTEMPT_MAX_KEYS) {
+      return { allowed: false, retryAfterSeconds: 60 };
+    }
+  }
+
+  authAttemptBuckets.set(key, { count: 1, resetAt: now + AUTH_ATTEMPT_WINDOW_MS });
+  return { allowed: true, retryAfterSeconds: 0 };
+}
+
+function authRateLimit(scope: "register" | "login") {
+  return (req: Request, res: Response, next: NextFunction) => {
+    // Express proxy trust is not enabled; req.ip therefore does not trust arbitrary X-Forwarded-For headers.
+    const source = req.ip || req.socket.remoteAddress || "unknown";
+    const result = consumeAuthAttempt(`${scope}:${source}`);
+    if (!result.allowed) {
+      res.setHeader("Retry-After", String(result.retryAfterSeconds));
+      return res.status(429).json({ error: { code: "RATE_LIMITED", message: "Too many authentication attempts. Try again later." } });
+    }
+    return next();
+  };
+}
 const registerSchema = z.object({ email: z.string().email().max(254), password: z.string().min(12).max(128), organizationName: z.string().trim().min(2).max(120) });
 const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1).max(128) });
 const studySchema = z.object({ code: z.string().trim().min(2).max(24).regex(/^[a-zA-Z0-9-]+$/), title: z.string().trim().min(3).max(180), phase: z.enum(["early", "I", "II", "III", "IV", "observational"]), description: z.string().max(2000).optional() });
@@ -149,7 +197,7 @@ async function audit(req: Request, action: string, resourceType: string, resourc
   const p = req.principal!;
   await Audit.create({ organizationId: p.org, actorId: p.sub, action, resourceType, resourceId });
 }
-router.post("/auth/register", async (req, res, next) => {
+router.post("/auth/register", authRateLimit("register"), async (req, res, next) => {
   try {
     const data = parse(registerSchema, req.body, res); if (!data) return;
     if (await Account.exists({ email: data.email.toLowerCase() })) return res.status(409).json({ error: { code: "EMAIL_EXISTS", message: "An account already exists for this email" } });
@@ -160,7 +208,7 @@ router.post("/auth/register", async (req, res, next) => {
     return res.status(201).json({ accessToken: tokenFor(account), user: { id: String(account._id), email: account.email, organizationName: account.organizationName, role: account.role } });
   } catch (e) { next(e); }
 });
-router.post("/auth/login", async (req, res, next) => {
+router.post("/auth/login", authRateLimit("login"), async (req, res, next) => {
   try {
     const data = parse(loginSchema, req.body, res); if (!data) return;
     const account = await Account.findOne({ email: data.email.toLowerCase() });
