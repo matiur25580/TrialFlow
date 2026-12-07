@@ -16,7 +16,7 @@ This document separates existing automated evidence from outstanding assurance w
 - Cross-organization isolation tests for studies, sites, protocol versions, visits, milestones, quality events, analytics and audit.
 - Full role matrix for owner, study_manager, site_coordinator and read_only on every read/write operation.
 - Token tests for expiry, signature tampering, malformed claims, secret misconfiguration and account removal.
-- Registration/login rate limiting, account-enumeration review and credential-stuffing controls.
+- Review account-enumeration behavior and add credential-stuffing controls. A process-local registration/login throttle now allows five attempts per source IP per 15-minute window; use a shared store and distributed abuse controls before multi-instance production deployment.
 - Tests proving strict quality-event schemas reject participant identifiers and other unapproved fields.
 - Concurrency tests for milestone transitions and quality-event triage/closure; verify audit attribution and atomicity.
 - Threat model and privacy review before storing any personal or clinical information; current product boundary explicitly prohibits it.
