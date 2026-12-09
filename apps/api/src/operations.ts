@@ -109,7 +109,7 @@ function tokenFor(account: { _id: unknown; organizationId: unknown; role: Role; 
 type Principal = { sub: string; org: string; role: Role; email: string; exp: number };
 declare global { namespace Express { interface Request { principal?: Principal } } }
 async function authenticate(req: Request, res: Response, next: NextFunction) {
-  const token = req.header("authorization")?.replace(/^Bearer\\s+/i, "");
+  const token = req.header("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token || !tokenSecret) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "A valid access token is required" } });
   const parts = token.split(".");
   if (parts.length !== 2) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Invalid access token" } });
