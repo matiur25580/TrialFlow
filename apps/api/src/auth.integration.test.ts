@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import mongoose from "mongoose";
+import { createHmac } from "node:crypto";
 import request from "supertest";
 import { app } from "./app.js";
 
@@ -46,18 +47,33 @@ integration("TrialFlow current-account authorization", () => {
 
 
   it("isolates study records between two organizations", async () => {
-    const tenantA = await register();
-    const tenantB = await register();
+    async function createTenant(label: string) {
+      const email = `${label.toLowerCase()}-${Date.now()}-${Math.random().toString(16).slice(2)}@example.test`;
+      const account = await mongoose.model("Account").create({
+        email,
+        passwordHash: "integration-test-only-unused-hash",
+        organizationId: new mongoose.Types.ObjectId(),
+        organizationName: label,
+        role: "owner",
+      });
+      const secret = process.env.AUTH_TOKEN_SECRET;
+      if (!secret) throw new Error("AUTH_TOKEN_SECRET is required for tenant integration tests");
+      const payload = Buffer.from(JSON.stringify({ sub: String(account._id), org: String(account.organizationId), role: account.role, email: account.email, exp: Date.now() + 30 * 60_000 })).toString("base64url");
+      const signature = createHmac("sha256", secret).update(payload).digest("base64url");
+      return `${payload}.${signature}`;
+    }
+    const tenantAToken = await createTenant("Tenant A");
+    const tenantBToken = await createTenant("Tenant B");
 
     const created = await request(app)
       .post("/api/v1/studies")
-      .set("Authorization", `Bearer ${tenantA.accessToken}`)
+      .set("Authorization", `Bearer ${tenantAToken}`)
       .send({ code: "TENANT-SHARED-01", title: "Tenant A synthetic study", phase: "II" });
     expect(created.status).toBe(201);
 
     const tenantBList = await request(app)
       .get("/api/v1/studies")
-      .set("Authorization", `Bearer ${tenantB.accessToken}`);
+      .set("Authorization", `Bearer ${tenantBToken}`);
     expect(tenantBList.status).toBe(200);
     expect(tenantBList.body.total).toBe(0);
     expect(tenantBList.body.items).toHaveLength(0);
