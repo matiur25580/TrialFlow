@@ -108,8 +108,8 @@ function tokenFor(account: { _id: unknown; organizationId: unknown; role: Role; 
 }
 type Principal = { sub: string; org: string; role: Role; email: string; exp: number };
 declare global { namespace Express { interface Request { principal?: Principal } } }
-function authenticate(req: Request, res: Response, next: NextFunction) {
-  const token = req.header("authorization")?.replace(/^Bearer\s+/i, "");
+async function authenticate(req: Request, res: Response, next: NextFunction) {
+  const token = req.header("authorization")?.replace(/^Bearer\\s+/i, "");
   if (!token || !tokenSecret) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "A valid access token is required" } });
   const parts = token.split(".");
   if (parts.length !== 2) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Invalid access token" } });
@@ -123,9 +123,24 @@ function authenticate(req: Request, res: Response, next: NextFunction) {
   try {
     const claims = JSON.parse(payloadBytes.toString("utf8")) as Partial<Principal>;
     if (typeof claims.sub !== "string" || !claims.sub || typeof claims.org !== "string" || !claims.org || typeof claims.email !== "string" || !claims.email || typeof claims.role !== "string" || !roles.includes(claims.role as Role) || typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || claims.exp <= Date.now()) throw new Error("expired or malformed");
-    req.principal = claims as Principal;
-    next();
-  } catch { return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Expired or invalid access token" } }); }
+
+    // The signed role/email are snapshots. Resolve the current account on every request
+    // so role changes, account deletion and organization reassignment take effect immediately.
+    const account = await Account.findOne({ _id: claims.sub, organizationId: claims.org }).select("email organizationId role").lean();
+    if (!account) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Account or organization access is no longer active" } });
+    if (!roles.includes(account.role as Role)) return res.status(403).json({ error: { code: "FORBIDDEN", message: "Account role is not permitted" } });
+    req.principal = {
+      sub: String(account._id),
+      org: String(account.organizationId),
+      role: account.role as Role,
+      email: String(account.email),
+      exp: claims.exp,
+    };
+    return next();
+  } catch (error) {
+    if (error instanceof Error && error.message === "expired or malformed") return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Expired or invalid access token" } });
+    return next(error);
+  }
 }
 function allow(...permitted: Role[]) {
   return (req: Request, res: Response, next: NextFunction) => {
