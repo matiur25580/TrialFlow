@@ -123,7 +123,11 @@ function authenticate(req: Request, res: Response, next: NextFunction) {
   try {
     const claims = JSON.parse(payloadBytes.toString("utf8")) as Partial<Principal>;
     if (typeof claims.sub !== "string" || !claims.sub || typeof claims.org !== "string" || !claims.org || typeof claims.email !== "string" || !claims.email || typeof claims.role !== "string" || !roles.includes(claims.role as Role) || typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || claims.exp <= Date.now()) throw new Error("expired or malformed");
-    req.principal = claims as Principal;
+    // JWT claims identify the account and organization; authorization uses the current database role.
+    const account = await Account.findOne({ _id: claims.sub, organizationId: claims.org }).select("email role").lean();
+    if (!account) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Account or organization membership is no longer active" } });
+    if (!roles.includes(account.role as Role)) return res.status(403).json({ error: { code: "FORBIDDEN", message: "Account role is not authorized" } });
+    req.principal = { ...claims as Principal, email: String(account.email), role: account.role as Role };
     next();
   } catch { return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Expired or invalid access token" } }); }
 }
