@@ -79,3 +79,55 @@ describe("TrialFlow authentication throttling",()=>{
     expect(consumeAuthAttempt(key,902_000).allowed).toBe(true);
   });
 });
+
+
+const mongoUri = process.env.MONGODB_URI;
+const mongoIntegration = mongoUri ? describe : describe.skip;
+
+mongoIntegration("TrialFlow live authorization integration", () => {
+  beforeAll(async () => {
+    await mongoose.connect(mongoUri!);
+  });
+
+  beforeEach(async () => {
+    await mongoose.connection.dropDatabase();
+    await Promise.all(mongoose.modelNames().map((name) => mongoose.model(name).createIndexes()));
+  });
+
+  afterAll(async () => {
+    await mongoose.disconnect();
+  });
+
+  it("uses the current database role instead of a stale JWT role and rejects deleted accounts", async () => {
+    const registration = await request(app).post("/api/v1/auth/register").send({
+      email: `role-change-${Date.now()}@example.test`,
+      password: "TrialFlow-Integration-Password-42!",
+      organizationName: "TrialFlow Integration",
+    });
+    expect(registration.status).toBe(201);
+    const token = registration.body.accessToken as string;
+    const userId = registration.body.user.id as string;
+    const accounts = mongoose.model("Account");
+
+    await accounts.updateOne({ _id: userId }, { $set: { role: "read_only" } });
+    const forbiddenWrite = await request(app)
+      .post("/api/v1/studies")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ code: "ROLE-01", title: "Role change test", phase: "II" });
+    expect(forbiddenWrite.status).toBe(403);
+    expect(forbiddenWrite.body.error.code).toBe("FORBIDDEN");
+
+    const profile = await request(app)
+      .get("/api/v1/auth/me")
+      .set("Authorization", `Bearer ${token}`);
+    expect(profile.status).toBe(200);
+    expect(profile.body.user.role).toBe("read_only");
+
+    await accounts.deleteOne({ _id: userId });
+    const revoked = await request(app)
+      .get("/api/v1/studies")
+      .set("Authorization", `Bearer ${token}`);
+    expect(revoked.status).toBe(401);
+    expect(revoked.body.error.code).toBe("UNAUTHORIZED");
+  });
+});
