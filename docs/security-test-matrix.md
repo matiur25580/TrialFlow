@@ -39,3 +39,10 @@ This document separates existing automated evidence from outstanding assurance w
 ## Validation commands
 
 Run `npm run typecheck`, `npm test`, `npm run audit` and `npm run build` at repository root. CI results apply only to the exact reviewed commit. No deployment, clinical validation, GCP certification or regulatory approval is implied.
+
+## Newly added current-account authorization evidence
+
+- MongoDB-backed two-organization study isolation.
+- Existing access tokens are checked against the current account record on every protected request; role downgrades immediately remove write access.
+- Deleting an account invalidates its previously issued access tokens.
+- The CI workflow provisions MongoDB 8 and supplies a test-only token secret for these integration tests.
