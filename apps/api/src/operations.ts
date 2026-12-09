@@ -120,12 +120,38 @@ function authenticate(req: Request, res: Response, next: NextFunction) {
   if (payloadBytes.toString("base64url") !== payload || actual.toString("base64url") !== signature) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Invalid access token" } });
   const expected = createHmac("sha256", tokenSecret).update(payload).digest();
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Invalid access token" } });
-  try {
-    const claims = JSON.parse(payloadBytes.toString("utf8")) as Partial<Principal>;
-    if (typeof claims.sub !== "string" || !claims.sub || typeof claims.org !== "string" || !claims.org || typeof claims.email !== "string" || !claims.email || typeof claims.role !== "string" || !roles.includes(claims.role as Role) || typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || claims.exp <= Date.now()) throw new Error("expired or malformed");
-    req.principal = claims as Principal;
-    next();
-  } catch { return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Expired or invalid access token" } }); }
+  void (async () => {
+    try {
+      const claims = JSON.parse(payloadBytes.toString("utf8")) as Partial<Principal>;
+      if (typeof claims.sub !== "string" || !claims.sub || typeof claims.org !== "string" || !claims.org || typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || claims.exp <= Date.now()) {
+        res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Expired or invalid access token" } });
+        return;
+      }
+      // JWT role/email claims are snapshots. Resolve current account state on every request
+      // so demotions and account/org revocation take effect without waiting for token expiry.
+      const account = await Account.findOne({ _id: claims.sub, organizationId: claims.org })
+        .select("_id organizationId role email")
+        .lean();
+      if (!account) {
+        res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Account access is no longer active" } });
+        return;
+      }
+      if (!roles.includes(account.role as Role)) {
+        res.status(403).json({ error: { code: "FORBIDDEN", message: "Account role is not authorized" } });
+        return;
+      }
+      req.principal = {
+        sub: String(account._id),
+        org: String(account.organizationId),
+        role: account.role as Role,
+        email: account.email,
+        exp: claims.exp,
+      };
+      next();
+    } catch (error) {
+      next(error);
+    }
+  })();
 }
 function allow(...permitted: Role[]) {
   return (req: Request, res: Response, next: NextFunction) => {
