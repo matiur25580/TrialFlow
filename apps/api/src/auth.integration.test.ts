@@ -41,7 +41,7 @@ describe("TrialFlow current-account authorization integration", () => {
       .post("/api/v1/studies")
       .set("Authorization", `Bearer ${tenantA.accessToken}`)
       .send({ code: "STUDY-A1", title: "Tenant A study", phase: "II", description: "Synthetic test fixture" });
-    expect(created.status).toBe(201);
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
 
     const tenantBStudies = await request(app)
       .get("/api/v1/studies")
