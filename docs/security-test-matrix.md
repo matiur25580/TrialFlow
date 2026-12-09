@@ -7,13 +7,13 @@ This document separates existing automated evidence from outstanding assurance w
 | Area | Automated evidence in current suite | Limitation |
 |---|---|---|
 | HTTP foundation | Liveness, platform capability metadata and stable 404 response | Readiness state is not currently asserted |
-| Milestone workflow | Unit tests for allowed and rejected milestone transitions; unauthenticated milestone and analytics checks | No persisted tenant/role/concurrency matrix |
-| Quality workflow | Unit tests for allowed and rejected quality-event transitions; unauthenticated list/create checks | No end-to-end triage/closure/verification coverage |
+| Milestone workflow | Unit tests for allowed and rejected milestone transitions; MongoDB-backed cross-tenant study/site reference rejection for milestone creation | Full persisted tenant/role/concurrency matrix remains outstanding |
+| Quality workflow | Unit tests for allowed and rejected quality-event transitions; MongoDB-backed cross-tenant study/site reference rejection for quality-event creation | No end-to-end triage/closure/verification coverage |
 
 ## Prioritized assurance gaps
 
 ### P0 — before production use with sensitive trial data
-- Cross-organization isolation tests for studies, sites, protocol versions, visits, milestones, quality events, analytics and audit.
+- MongoDB-backed cross-organization study-list isolation and foreign study/site reference rejection for visit, milestone and quality-event creation are covered; protocol, analytics and audit tenant fixtures remain outstanding.
 - Full role matrix for owner, study_manager, site_coordinator and read_only on every read/write operation.
 - Token tests for expiry, signature tampering, malformed claims, secret misconfiguration and account removal.
 - Review account-enumeration behavior and add credential-stuffing controls. A process-local registration/login throttle now allows five attempts per source IP per 15-minute window; use a shared store and distributed abuse controls before multi-instance production deployment.
