@@ -109,33 +109,33 @@ integration("TrialFlow current-account authorization", () => {
     const tenantB = await register();
     const study = await request(app)
       .post("/api/v1/studies")
-      .set("Authorization", `Bearer ${tenantAToken}`)
+      .set("Authorization", `Bearer ${tenantA.accessToken}`)
       .send({ code: "FOREIGN-REF-01", title: "Tenant A synthetic study", phase: "II" });
     expect(study.status).toBe(201);
 
     const site = await request(app)
       .post("/api/v1/sites")
-      .set("Authorization", `Bearer ${tenantAToken}`)
+      .set("Authorization", `Bearer ${tenantA.accessToken}`)
       .send({ studyId: study.body.item._id, code: "SITE-01", name: "Tenant A synthetic site", country: "India" });
     expect(site.status).toBe(201);
 
     const foreignVisit = await request(app)
       .post("/api/v1/visits")
-      .set("Authorization", `Bearer ${tenantBToken}`)
+      .set("Authorization", `Bearer ${tenantB.accessToken}`)
       .send({ studyId: study.body.item._id, siteId: site.body.item._id, pseudonym: "SUBJECT-001", visitLabel: "Screening", scheduledAt: new Date(Date.now() + 86_400_000).toISOString() });
     expect(foreignVisit.status).toBe(404);
     expect(foreignVisit.body.error.code).toBe("REFERENCE_NOT_FOUND");
 
     const foreignMilestone = await request(app)
       .post("/api/v1/milestones")
-      .set("Authorization", `Bearer ${tenantBToken}`)
+      .set("Authorization", `Bearer ${tenantB.accessToken}`)
       .send({ studyId: study.body.item._id, siteId: site.body.item._id, code: "MILESTONE-01", title: "Foreign site milestone", category: "site_activation", plannedAt: new Date(Date.now() + 86_400_000).toISOString() });
     expect(foreignMilestone.status).toBe(404);
     expect(foreignMilestone.body.error.code).toBe("STUDY_NOT_FOUND");
 
     const foreignQualityEvent = await request(app)
       .post("/api/v1/quality-events")
-      .set("Authorization", `Bearer ${tenantBToken}`)
+      .set("Authorization", `Bearer ${tenantB.accessToken}`)
       .send({ studyId: study.body.item._id, siteId: site.body.item._id, eventCode: "QE-FOREIGN-01", category: "documentation_issue", description: "Synthetic cross-tenant reference test", severity: "low" });
     expect(foreignQualityEvent.status).toBe(404);
     expect(foreignQualityEvent.body.error.code).toBe("STUDY_NOT_FOUND");
